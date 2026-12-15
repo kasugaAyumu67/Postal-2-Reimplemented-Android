@@ -98,8 +98,11 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     private fun refresh(message: String? = null) {
-        val ready = currentGameRoot() != null
-        status.text = message ?: if (ready) "Datos listos." else "Sin datos. Elige el ZIP con tu copia del juego."
+        val root = currentGameRoot()
+        val ready = root != null
+        // Muestra la ruta real y cuántas entradas hay, para comprobar los datos sin adb.
+        val detail = if (root != null) "\nRuta: ${root.absolutePath}\nEntradas: ${root.list()?.size ?: 0}" else ""
+        status.text = (message ?: if (ready) "Datos listos." else "Sin datos. Elige el ZIP con tu copia del juego.") + detail
         playButton.isEnabled = ready
     }
 

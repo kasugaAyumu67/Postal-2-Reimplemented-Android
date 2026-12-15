@@ -13,6 +13,14 @@ import android.view.WindowInsetsController
 /// recientes). Reaparecen con un deslizamiento desde el borde y vuelven a ocultarse solos.
 class GameActivity : NativeActivity() {
 
+    /// El motor (winit) solo puede crear su event loop una vez por proceso. Al cerrar la partida se
+    /// termina el proceso para que la siguiente vez arranque limpio; si no, falla con
+    /// "Failed to build event loop: RecreationAttempt". Los datos están en disco, no se pierden.
+    override fun onDestroy() {
+        super.onDestroy()
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
