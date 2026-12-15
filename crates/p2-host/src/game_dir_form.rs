@@ -36,9 +36,8 @@ impl GameDirForm {
             if ui.add(egui::TextEdit::singleline(&mut self.input).desired_width(400.0)).changed() {
                 self.check();
             }
-            if ui.button("Browse").clicked()
-                && let Some(dir) = rfd::FileDialog::new().set_title("POSTAL 2 install folder").pick_folder()
-            {
+            // Android has no folder picker: the game folder comes from the ZIP import instead.
+            if cfg!(not(target_os = "android")) && ui.button("Browse").clicked() && let Some(dir) = browse() {
                 self.set(&dir);
             }
         });
@@ -46,4 +45,14 @@ impl GameDirForm {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
     }
+}
+
+#[cfg(not(target_os = "android"))]
+fn browse() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title("POSTAL 2 install folder").pick_folder()
+}
+
+#[cfg(target_os = "android")]
+fn browse() -> Option<std::path::PathBuf> {
+    None
 }

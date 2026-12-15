@@ -11,7 +11,6 @@ bevy = { workspace = true, features = ["std", "bevy_log", "bevy_window"] }
 bevy_egui.workspace = true
 dirs.workspace = true
 rustc-hash.workspace = true
-rfd.workspace = true
 p2-bevy-assets.workspace = true
 p2-package.workspace = true
 p2-vm.workspace = true
@@ -20,6 +19,10 @@ steamlocate.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true
+
+# rfd has no Android backend, so the folder picker exists only on desktop.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd.workspace = true
 
 [lints]
 workspace = true

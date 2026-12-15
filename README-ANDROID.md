@@ -10,13 +10,14 @@ Port Android de Postal 2 Reimplemented. El escritorio no cambia: los cambios son
 
 ## Cambios en código compartido
 - `crates/p2-host/src/game_dir.rs`: en Android, la carpeta del juego es la importada. Solo afecta a `target_os = "android"`.
+- `crates/p2-host/Cargo.toml` y `src/game_dir_form.rs`: `rfd` solo para escritorio (sin backend en Android).
 - `crates/p2-game/src/input.rs`: `read_player_input` pasa a `pub(crate)` para ordenar el input táctil después del teclado/ratón. Sin cambio de comportamiento.
 
 ## Supuestos y pendientes (sin compilar ni probar)
 1. Compilar `p2-android` para `aarch64-linux-android`. Regenerar `Cargo.lock` (el workflow no usa `--locked`).
 2. Verificar la API de `Touches` de Bevy 0.20 (`iter_just_pressed`, `previous_position`) al compilar.
 3. Teclas de cada control: son los valores por defecto habituales (WASD, Espacio, LeftMouse/RightMouse, etc.). Hay que confirmarlos o leer los bindings reales con `BINDING2KEYSTR`.
-4. `rfd`, `steamlocate` e `install::detect()` pueden fallar en Android.
+4. `rfd` (selector de carpeta) no tiene backend para Android: ya va solo en escritorio y el botón Browse se oculta en Android. `steamlocate` compila en Android con su implementación de respaldo; `install::detect()` no encuentra nada, lo cual hay que confirmar en ejecución.
 5. La pantalla de lanzamiento de escritorio: hay que comprobar que se puede saltar al arrancar en el móvil.
 6. Diseño del overlay: usa el diseño por defecto de `p2touch`, sin editor. Los iconos todavía no se dibujan (solo círculos con texto).
 7. Ultrawide (`projection_aspect`) no conectado a la cámara.
