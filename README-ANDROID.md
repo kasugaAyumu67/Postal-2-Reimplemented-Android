@@ -8,6 +8,12 @@ Port Android de Postal 2 Reimplemented. El escritorio no cambia: los cambios son
 - `android/`: la app importa el ZIP de datos del juego y lanza el juego. `game_root.txt` indica la carpeta.
 - `.github/workflows/android.yml`: compila arm64 con cargo-ndk y genera el APK.
 
+## Actualizar la app sin borrarla
+- `android/app/debug.keystore`: firma fija de depuración, en el repo. Todas las compilaciones se firman igual.
+- `versionCode` = número de ejecución de GitHub Actions, así cada build es mayor que el anterior.
+- Instala el APK nuevo encima del anterior. Los datos importados (ZIP) se conservan.
+- Primera vez: la APK anterior se firmó con otra clave, así que hay que desinstalarla una vez (se pierden los datos importados; hay que volver a elegir el ZIP).
+
 ## Icono
 - `android/app/src/main/res/mipmap-*/ic_launcher.png`: icono nuevo (p2.jpeg) en todas las densidades, sin bordes blancos.
 
