@@ -40,12 +40,13 @@ fn main() {
     let commit = option_env!("P2_COMMIT").unwrap_or("android");
     start_diagnostics(&format!("Postal2Reimplemented {}, commit {commit}, {build} build", env!("CARGO_PKG_VERSION")));
     p2_engine::play::init_script_stacks();
-    let mut wgpu = WgpuSettings { backends: Some(Backends::VULKAN), disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY), ..Default::default() };
+    let mut wgpu = WgpuSettings { backends: Some(Backends::GL), disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY), ..Default::default() };
     wgpu.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
     App::new()
         .add_plugins((
             DefaultPlugins
-                // Android only: compile pipelines on the render thread. The Mali driver crashed inside its shader
+                // Android only: OpenGL ES instead of Vulkan. The Mali Vulkan shader compiler crashed on this device.
+                // Compile pipelines on the render thread. The Mali driver crashed inside its shader
                 // compiler when Bevy compiled them on the async compute pool.
                 .set(RenderPlugin { render_creation: wgpu.into(), synchronous_pipeline_compilation: true, ..Default::default() })
                 .set(WindowPlugin { primary_window: Some(window::primary_window()), ..Default::default() })
