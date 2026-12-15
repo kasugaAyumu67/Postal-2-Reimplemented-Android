@@ -6,7 +6,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 
-/// Actividad nativa (Bevy/winit vía android-activity). Lee la ruta de datos desde
+/// Actividad nativa (Bevy/winit vía android-activity). El código Rust lee la ruta de datos desde
 /// `filesDir/game_root.txt`, que escribe MainActivity al importar el ZIP.
 ///
 /// Modo inmersivo: se ocultan la barra de estado y los botones de navegación (atrás, inicio,

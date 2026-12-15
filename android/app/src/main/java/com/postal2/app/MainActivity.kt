@@ -91,8 +91,14 @@ class MainActivity : ComponentActivity() {
     private fun gameRootFile() = File(filesDir, "game_root.txt")
     private fun extractDir() = File(filesDir, "postal2")
 
+    /// Carpeta del juego guardada por la última importación, o null si no hay datos válidos.
+    private fun currentGameRoot(): File? = runCatching {
+        val f = gameRootFile()
+        if (f.isFile) File(f.readText().trim()).takeIf { it.isDirectory } else null
+    }.getOrNull()
+
     private fun refresh(message: String? = null) {
-        val ready = gameRootFile().exists() && File(gameRootFile().readText()).isDirectory
+        val ready = currentGameRoot() != null
         status.text = message ?: if (ready) "Datos listos." else "Sin datos. Elige el ZIP con tu copia del juego."
         playButton.isEnabled = ready
     }
@@ -100,7 +106,7 @@ class MainActivity : ComponentActivity() {
     /// Muestra u oculta la barra de progreso y bloquea los botones mientras se extrae.
     private fun setBusy(busy: Boolean) {
         pickButton.isEnabled = !busy
-        playButton.isEnabled = !busy && gameRootFile().exists()
+        playButton.isEnabled = !busy && currentGameRoot() != null
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         progressText.visibility = if (busy) View.VISIBLE else View.GONE
         progress.progress = 0
@@ -120,12 +126,14 @@ class MainActivity : ComponentActivity() {
         setBusy(true)
         val skip = skipCheck.isChecked
         thread {
+            // Se extrae en una carpeta temporal. La copia anterior solo se borra cuando la nueva está completa,
+            // así un ZIP roto o una interrupción no deja la app sin datos.
+            val staging = File(filesDir, "postal2_import")
             try {
                 val total = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
-                val dest = extractDir()
-                if (dest.exists()) dest.deleteRecursively()
-                dest.mkdirs()
-                val destPath = dest.canonicalPath + File.separator
+                if (staging.exists()) staging.deleteRecursively()
+                staging.mkdirs()
+                val destPath = staging.canonicalPath + File.separator
 
                 val input = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("No se pudo abrir el ZIP")
@@ -139,7 +147,7 @@ class MainActivity : ComponentActivity() {
                             zin.closeEntry()
                             continue
                         }
-                        val out = File(dest, entry.name).canonicalFile
+                        val out = File(staging, entry.name).canonicalFile
                         // Protección contra "zip slip": nada puede salir de la carpeta de destino.
                         if (out.path.startsWith(destPath)) {
                             if (entry.isDirectory) {
@@ -161,17 +169,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val root = findGameRoot(dest)
+                val root = findGameRoot(staging)
                     ?: throw IllegalStateException("El ZIP no contiene las carpetas System/ y Maps/")
-                gameRootFile().writeText(root.absolutePath)
+
+                // La importación está completa: ahora sí se reemplaza la copia anterior.
+                val finalDir = extractDir()
+                if (finalDir.exists()) finalDir.deleteRecursively()
+                if (!staging.renameTo(finalDir)) throw IllegalStateException("No se pudo mover los datos extraídos")
+                val finalRoot = if (root == staging) finalDir else File(finalDir, root.relativeTo(staging).path)
+                gameRootFile().writeText(finalRoot.absolutePath)
                 runOnUiThread {
                     setBusy(false)
                     refresh("Datos importados.")
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable, no Exception: si no, un OutOfMemoryError dejaría la pantalla bloqueada en "Extrayendo…".
+                staging.deleteRecursively()
                 runOnUiThread {
                     setBusy(false)
-                    refresh("Error: ${e.message}")
+                    refresh("Error: ${e.message ?: e.javaClass.simpleName}")
                 }
             }
         }
