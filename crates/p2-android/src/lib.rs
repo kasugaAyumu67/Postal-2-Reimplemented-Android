@@ -51,7 +51,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins
                 // compiler when Bevy compiled them on the async compute pool.
-                .set(RenderPlugin { render_creation: wgpu.into(), ..Default::default() })
+                .set(RenderPlugin { render_creation: wgpu.into(), synchronous_pipeline_compilation: true, ..Default::default() })
                 .set(WindowPlugin { primary_window: Some(window::primary_window()), ..Default::default() })
                 .set(WinitPlugin { run_on_any_thread: true })
                 .set(log_plugin()),

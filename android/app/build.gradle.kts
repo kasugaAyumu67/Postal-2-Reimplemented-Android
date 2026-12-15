@@ -28,6 +28,11 @@ android {
         }
     }
 
+    // Keep native symbols in the APK so crash backtraces can be symbolized (diagnostic).
+    packaging {
+        jniLibs { keepDebugSymbols += listOf("**/*.so") }
+    }
+
     buildTypes {
         release { isMinifyEnabled = false }
     }

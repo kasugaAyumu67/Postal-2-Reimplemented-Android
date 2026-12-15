@@ -655,6 +655,7 @@ impl PipelineCache {
                     cache: driver_cache.as_ref(),
                 };
 
+                eprintln!("P2PIPE render {:?}", descriptor.label);
                 Ok(Pipeline::RenderPipeline(
                     device.create_render_pipeline(&descriptor),
                 ))
@@ -719,7 +720,7 @@ impl PipelineCache {
                 };
 
                 Ok(Pipeline::ComputePipeline(
-                    device.create_compute_pipeline(&descriptor),
+                    { eprintln!("P2PIPE compute {:?}", descriptor.label); device.create_compute_pipeline(&descriptor) },
                 ))
             },
             self.synchronous_pipeline_compilation,
