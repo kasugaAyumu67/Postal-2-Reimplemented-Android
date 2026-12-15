@@ -8,6 +8,9 @@ Port Android de Postal 2 Reimplemented. El escritorio no cambia: los cambios son
 - `android/`: la app importa el ZIP de datos del juego y lanza el juego. `game_root.txt` indica la carpeta.
 - `.github/workflows/android.yml`: compila arm64 con cargo-ndk y genera el APK.
 
+## Icono
+- `android/app/src/main/res/mipmap-*/ic_launcher.png`: icono nuevo (p2.jpeg) en todas las densidades, sin bordes blancos.
+
 ## Cambios en código compartido
 - `crates/p2-host/src/game_dir.rs`: en Android, la carpeta del juego es la importada. Solo afecta a `target_os = "android"`.
 - `crates/p2-host/Cargo.toml` y `src/game_dir_form.rs`: `rfd` solo para escritorio (sin backend en Android).
