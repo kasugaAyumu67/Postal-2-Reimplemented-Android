@@ -32,10 +32,13 @@ pub(crate) const fn shader_handle(name: &str) -> Handle<Shader> {
 
 fn shader_file(name: &str) -> Shader {
     let file = SHADER_DIR.join(name);
-    let source = std::fs::read_to_string(&file).unwrap_or_else(|error| {
-        bevy::log::error!("shader {}: {error}", file.display());
-        String::new()
-    });
+    let source = std::fs::read_to_string(&file)
+        .ok()
+        .or_else(|| embedded_source(name).map(str::to_owned))
+        .unwrap_or_else(|| {
+            bevy::log::error!("shader {}: not found on disk and not embedded", file.display());
+            String::new()
+        });
     let path = format!("p2_render/{name}");
     if name.ends_with(".wgsl") { Shader::from_wgsl(source, path) } else { Shader::from_wesl(source, path) }
 }
@@ -457,4 +460,66 @@ mod tests {
         assert!(!marked(coloured(), &["PREPASS_PIPELINE"], bindless));
         assert!(!marked(coloured(), &[], &[]));
     }
+}
+
+/// Shader sources compiled into the binary. Android has no `assets/shaders` folder beside the
+/// process executable, so the sources must come from here.
+fn embedded_source(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "actor_light.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/actor_light.wesl")),
+        "blended.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/blended.wesl")),
+        "bounce.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/bounce.wesl")),
+        "color.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/color.wesl")),
+        "debris.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/debris.wesl")),
+        "decal_bins.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/decal_bins.wesl")),
+        "depth_surface.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/depth_surface.wesl")),
+        "dynamic_light.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/dynamic_light.wesl")),
+        "fire_volume.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/fire_volume.wesl")),
+        "gamma.wgsl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/gamma.wgsl")),
+        "glow.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/glow.wesl")),
+        "glow_vertex.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/glow_vertex.wesl")),
+        "gpu_particles.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/gpu_particles.wesl")),
+        "lamp_atlas.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lamp_atlas.wesl")),
+        "lamp_fog.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lamp_fog.wesl")),
+        "lamp_mask.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lamp_mask.wesl")),
+        "lamp_shadow.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lamp_shadow.wesl")),
+        "lamp_visibility.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lamp_visibility.wesl")),
+        "layer_bindings.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/layer_bindings.wesl")),
+        "layer_types.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/layer_types.wesl")),
+        "level_caster.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/level_caster.wesl")),
+        "lightmapped.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/lightmapped.wesl")),
+        "liquid_drops.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/liquid_drops.wesl")),
+        "liquid_layer.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/liquid_layer.wesl")),
+        "liquid_look.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/liquid_look.wesl")),
+        "liquid_ribbon.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/liquid_ribbon.wesl")),
+        "material_layers.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/material_layers.wesl")),
+        "mesh_light.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/mesh_light.wesl")),
+        "mesh_vertex.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/mesh_vertex.wesl")),
+        "modern.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/modern.wesl")),
+        "modern_base.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/modern_base.wesl")),
+        "modern_bloom.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/modern_bloom.wesl")),
+        "mover_caster.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/mover_caster.wesl")),
+        "noise.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/noise.wesl")),
+        "particle.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/particle.wesl")),
+        "probes.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/probes.wesl")),
+        "projector.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/projector.wesl")),
+        "reflections.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/reflections.wesl")),
+        "reflections_prepass.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/reflections_prepass.wesl")),
+        "relief.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/relief.wesl")),
+        "room_glint.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/room_glint.wesl")),
+        "screen_pass.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/screen_pass.wesl")),
+        "shader_layers.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/shader_layers.wesl")),
+        "sky_vertex.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/sky_vertex.wesl")),
+        "sky_view.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/sky_view.wesl")),
+        "sun_levels.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/sun_levels.wesl")),
+        "sun_shadow.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/sun_shadow.wesl")),
+        "surface.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/surface.wesl")),
+        "terrain.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/terrain.wesl")),
+        "terrain_layer.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/terrain_layer.wesl")),
+        "tone.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/tone.wesl")),
+        "tone_curve.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/tone_curve.wesl")),
+        "warp_portal.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/warp_portal.wesl")),
+        "world_cull.wesl" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/shaders/world_cull.wesl")),
+        _ => return None,
+    })
 }
