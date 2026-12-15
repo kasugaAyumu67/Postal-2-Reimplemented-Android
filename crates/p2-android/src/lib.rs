@@ -17,7 +17,7 @@ use bevy::DefaultPlugins;
 use bevy::app::{App, PluginGroup};
 use bevy::prelude::bevy_main;
 use bevy::render::RenderPlugin;
-use bevy::render::settings::{Backends, InstanceFlags, WgpuFeatures, WgpuSettings};
+use bevy::render::settings::{InstanceFlags, WgpuFeatures, WgpuSettings};
 use bevy::window::WindowPlugin;
 use bevy::winit::WinitPlugin;
 use bevy_egui::EguiPlugin;
@@ -40,15 +40,18 @@ fn main() {
     let commit = option_env!("P2_COMMIT").unwrap_or("android");
     start_diagnostics(&format!("Postal2Reimplemented {}, commit {commit}, {build} build", env!("CARGO_PKG_VERSION")));
     p2_engine::play::init_script_stacks();
-    let mut wgpu = WgpuSettings { backends: Some(Backends::GL), disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY), ..Default::default() };
+    // Same as the old Android port, which ran on this device: default backend, and no texture binding
+    // arrays. The renderer then takes its non-bindless path (world/view checks this feature).
+    let mut wgpu = WgpuSettings {
+        disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY | WgpuFeatures::TEXTURE_BINDING_ARRAY),
+        ..Default::default()
+    };
     wgpu.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
     App::new()
         .add_plugins((
             DefaultPlugins
-                // Android only: OpenGL ES instead of Vulkan. The Mali Vulkan shader compiler crashed on this device.
-                // Compile pipelines on the render thread. The Mali driver crashed inside its shader
                 // compiler when Bevy compiled them on the async compute pool.
-                .set(RenderPlugin { render_creation: wgpu.into(), synchronous_pipeline_compilation: true, ..Default::default() })
+                .set(RenderPlugin { render_creation: wgpu.into(), ..Default::default() })
                 .set(WindowPlugin { primary_window: Some(window::primary_window()), ..Default::default() })
                 .set(WinitPlugin { run_on_any_thread: true })
                 .set(log_plugin()),
