@@ -1,0 +1,11 @@
+[package]
+name = "p2touch"
+description = "Android touch controls for Postal 2: editable button layout, hit testing, virtual stick and ultrawide projection aspect (no dependencies)"
+edition.workspace = true
+license.workspace = true
+version = "0.5.1"
+
+[dependencies]
+
+[lints]
+workspace = true

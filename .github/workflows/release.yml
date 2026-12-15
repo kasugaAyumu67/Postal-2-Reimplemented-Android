@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build
+        run: cargo build --release --workspace
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = "target/release/Postal2Reimplemented.exe"
+          # Every DLL the exe imports, directly or through another DLL, plus the C runtime.
+          $sysroot = (rustc --print sysroot).Trim()
+          $dlls = @{}
+          $pending = [Collections.Generic.Queue[string]]::new()
+          $pending.Enqueue($exe)
+          while ($pending.Count) {
+            $text = [IO.File]::ReadAllText((Resolve-Path $pending.Dequeue()), [Text.Encoding]::Latin1)
+            foreach ($name in [regex]::Matches($text, "(bevy_dylib|std)-[0-9a-f]+\.dll|p2_dylib_[a-z]+\.dll") | ForEach-Object Value | Sort-Object -Unique) {
+              if ($dlls.ContainsKey($name)) { continue }
+              $path = @("target/release/$name", "target/release/deps/$name", "$sysroot/lib/rustlib/x86_64-pc-windows-msvc/lib/$name") | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $path) { throw "the build imports $name, which is not built" }
+              $dlls[$name] = $path
+              $pending.Enqueue($path)
+            }
+          }
+          $dlls = @($dlls.Values)
+          New-Item -ItemType Directory -Force dist/P2Reimplemented/Packages | Out-Null
+          Copy-Item script/P2Modern/P2Modern.u dist/P2Reimplemented/Packages/
+          New-Item -ItemType Directory -Force dist/P2Reimplemented/assets | Out-Null
+          Copy-Item -Recurse assets/shaders dist/P2Reimplemented/assets/shaders
+          Copy-Item $exe, LICENSE, README.md dist/P2Reimplemented/
+          Copy-Item ($dlls + "$env:SystemRoot/System32/vcruntime140.dll") dist/P2Reimplemented/
+          Compress-Archive dist/P2Reimplemented "dist/P2Reimplemented-$env:GITHUB_REF_NAME-windows-x64.zip"
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $version = [regex]::Escape($env:GITHUB_REF_NAME.TrimStart("v"))
+          $section = [regex]::Match((Get-Content CHANGELOG.md -Raw), "(?ms)^## $version\b[^\n]*\n(.*?)(?=^## |\z)")
+          if (-not $section.Success) { throw "CHANGELOG.md has no section for $env:GITHUB_REF_NAME" }
+          Set-Content dist/notes.md $section.Groups[1].Value.Trim()
+          gh release create $env:GITHUB_REF_NAME "dist/P2Reimplemented-$env:GITHUB_REF_NAME-windows-x64.zip" --verify-tag --title $env:GITHUB_REF_NAME --notes-file dist/notes.md

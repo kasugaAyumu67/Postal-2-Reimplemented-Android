@@ -1,0 +1,21 @@
+﻿[package]
+name = "p2-bevy-assets"
+version = "0.5.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+p2-math.workspace = true
+p2-assets.workspace = true
+p2-package.workspace = true
+p2-script.workspace = true
+p2-render-cpu.workspace = true
+thiserror.workspace = true
+rustc-hash.workspace = true
+bevy = { workspace = true, features = ["bevy_image", "bevy_asset", "bevy_mesh"] }
+wgpu-types.workspace = true
+
+[lints]
+workspace = true
