@@ -221,7 +221,12 @@ fn console_command<L: LoaderRef>(vm: &mut Vm<L>, command: &str) -> Result<(Strin
             vm.host.commands.push(HostCommand::SetMouse([numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)]));
             String::new()
         }
-        Command::SupportedResolution => vm.supported_resolution(&command.to_ascii_lowercase()),
+        Command::SupportedResolution => {
+            // Recorded so the log shows whether the video menu asks for the list, and what it gets back.
+            let answer = vm.supported_resolution(&command.to_ascii_lowercase());
+            vm.diagnostics.log.push(format!("video menu: {command} -> {answer:?}"));
+            answer
+        }
         Command::FileTime => vm.file_time_text(rest.trim()),
         Command::ResetFirstRun => {
             vm.save_setting(FIRST_RUN, FIRST_RUN, "0");
