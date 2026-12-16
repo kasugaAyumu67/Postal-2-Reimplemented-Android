@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["vendor/bevy_render"]
+exclude = ["vendor/bevy_render", "vendor/wgpu-hal"]
 
 # Bevy's renderer with one change: pipelines are built through a driver pipeline cache we save to disk.
 [patch.crates-io]
 bevy_render = { path = "vendor/bevy_render" }
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [workspace.package]
 edition = "2024"
