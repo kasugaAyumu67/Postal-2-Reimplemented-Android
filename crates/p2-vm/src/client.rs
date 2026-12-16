@@ -98,10 +98,20 @@ impl<L: LoaderRef> Vm<L> {
         self.host.client.video_modes = modes;
     }
 
-    pub(crate) fn supported_resolution(&self, command: &str) -> String {
+    /// The list of modes, then the current canvas size if the list lacks it: the video menu selects the
+    /// current size in its list, and when it is missing the menu shows no options at all.
+    pub(crate) fn supported_resolution(&self, command: &str, current: (i64, i64)) -> String {
         let Some((_, number)) = command.split_once("index=") else { return String::new() };
         let index = number.split_whitespace().next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(0);
-        self.host.client.video_modes.get(index).map_or(String::new(), |mode| format!("{}x{}x{}x{}", mode.width, mode.height, mode.refresh_rate, mode.bit_depth))
+        let modes = self.host.client.video_modes;
+        if let Some(mode) = modes.get(index) {
+            return format!("{}x{}x{}x{}", mode.width, mode.height, mode.refresh_rate, mode.bit_depth);
+        }
+        let listed = modes.iter().any(|mode| i64::from(mode.width) == current.0 && i64::from(mode.height) == current.1);
+        if index == modes.len() && !listed {
+            return format!("{}x{}x60x32", current.0, current.1);
+        }
+        String::new()
     }
 
     fn add_interaction(&mut self, master: ObjectId, name: &str, owner: Option<ObjectId>) -> Result<Option<ObjectId>, Error> {

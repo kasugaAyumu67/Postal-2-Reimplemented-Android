@@ -163,6 +163,15 @@ pub(super) fn platform_native<L: LoaderRef>(vm: &mut Vm<L>, native: Native, this
     Ok(Some(value))
 }
 
+/// Size of the game canvas, which is what the video menu compares the list against.
+fn current_size<L: LoaderRef>(vm: &Vm<L>) -> (i64, i64) {
+    let size = |property, default| match vm.media.canvas.object.and_then(|canvas| vm.store.get(canvas, property)) {
+        Some(Value::Int(size)) if size > 0 => i64::from(size),
+        _ => default,
+    };
+    (size(Prop::SizeX, 1024), size(Prop::SizeY, 768))
+}
+
 fn console_command<L: LoaderRef>(vm: &mut Vm<L>, command: &str) -> Result<(String, bool), Error> {
     if let Some(answer) = vm.input_command(command) {
         return Ok((answer, true));
@@ -177,11 +186,8 @@ fn console_command<L: LoaderRef>(vm: &mut Vm<L>, command: &str) -> Result<(Strin
     let answer = match parsed {
         Command::Zero => "0".to_owned(),
         Command::CurrentRes => {
-            let size = |property, default| match vm.media.canvas.object.and_then(|canvas| vm.store.get(canvas, property)) {
-                Some(Value::Int(size)) if size > 0 => size,
-                _ => default,
-            };
-            format!("{}x{}", size(Prop::SizeX, 1024), size(Prop::SizeY, 768))
+            let (width, height) = current_size(vm);
+            format!("{width}x{height}")
         }
         Command::Fullscreen => (if vm.is_fullscreen() { "True" } else { "False" }).to_owned(),
         Command::ColorDepth => "32".to_owned(),
@@ -223,7 +229,7 @@ fn console_command<L: LoaderRef>(vm: &mut Vm<L>, command: &str) -> Result<(Strin
         }
         Command::SupportedResolution => {
             // Recorded so the log shows whether the video menu asks for the list, and what it gets back.
-            let answer = vm.supported_resolution(&command.to_ascii_lowercase());
+            let answer = vm.supported_resolution(&command.to_ascii_lowercase(), current_size(vm));
             vm.diagnostics.log.push(format!("video menu: {command} -> {answer:?}"));
             answer
         }
