@@ -115,12 +115,13 @@ fn file_line(level: Level, target: &str, message: &str) -> String {
 }
 
 /// Where the diagnostics file goes. On Android `current_exe()` is the zygote's `/system/bin/app_process`,
-/// which the app cannot write to, so every panic report was lost silently. Use the app's private files
-/// folder there (the same folder `p2-host`'s `game_dir` reads `game_root.txt` from).
+/// which the app cannot write to, so every panic report was lost silently. The app's external files
+/// folder is writable without permissions and visible in the file manager, the same place the port
+/// writes its `game_log.txt`; the private files folder is the fallback.
 #[cfg(target_os = "android")]
 fn file_path() -> Option<PathBuf> {
-    const FILES_DIRS: [&str; 2] = ["/data/data/com.postal2.app/files", "/data/user/0/com.postal2.app/files"];
-    FILES_DIRS.iter().map(PathBuf::from).find(|dir| dir.is_dir()).map(|dir| dir.join("diagnostics.txt"))
+    const DIRS: [&str; 2] = ["/storage/emulated/0/Android/data/com.postal2.app/files", "/data/data/com.postal2.app/files"];
+    DIRS.iter().map(PathBuf::from).find(|dir| std::fs::create_dir_all(dir).is_ok()).map(|dir| dir.join("diagnostics.txt"))
 }
 
 #[cfg(not(target_os = "android"))]

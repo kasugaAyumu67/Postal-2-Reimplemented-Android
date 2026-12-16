@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use p2_bevy_assets::library::{PARADISE_LOST_FOLDER, SYSTEM_FOLDER};
+use p2_package::find_in_dir;
 
 const REQUIRED: &[&[&str]] = &[&["Core.u"], &["Engine.u"], &["Postal2.ini", "Default.ini"]];
 
@@ -42,9 +43,10 @@ pub fn validate(dir: &Path) -> Result<InstallInfo, InstallError> {
     }
 }
 
+/// Windows data is not case-checked: `engine.u` and `Engine.u` are the same file for the game.
 fn missing_file(dir: &Path) -> Option<&'static str> {
     let system = dir.join(SYSTEM_FOLDER);
-    REQUIRED.iter().find(|names| !names.iter().any(|name| system.join(name).is_file())).map(|names| names[0])
+    REQUIRED.iter().find(|names| !names.iter().any(|name| find_in_dir(&system, name).is_some())).map(|names| names[0])
 }
 
 impl InstallInfo {

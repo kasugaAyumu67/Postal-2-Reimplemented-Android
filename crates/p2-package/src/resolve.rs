@@ -92,14 +92,51 @@ pub fn search_paths(ini: &str) -> Vec<String> {
     Ini::parse(ini).get_all("Core.System", "Paths").map(str::to_owned).collect()
 }
 
+/// The file `name` inside `dir`, matched case-insensitively. POSTAL 2 was made on Windows, where
+/// `engine.u`, `postal2.ini` and `maps\` all name the same thing as their canonical spelling, but
+/// Linux and Android compare names exactly. The exact-case path wins when it exists.
+pub fn find_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+    let exact = dir.join(name);
+    if exact.is_file() {
+        return Some(exact);
+    }
+    std::fs::read_dir(dir).ok()?.flatten().find(|entry| entry.file_name().to_string_lossy().eq_ignore_ascii_case(name) && entry.path().is_file()).map(|entry| entry.path())
+}
+
+/// `rel` (components separated by `/` or `\\`) below `base`, each component matched case-insensitively
+/// when the exact spelling is missing. A component that matches nothing is kept as written, so the
+/// result is always a path; it just may not exist.
+pub fn caseless_dir(base: &Path, rel: &str) -> PathBuf {
+    let direct = base.join(rel.replace('\\', "/"));
+    if direct.exists() {
+        return direct;
+    }
+    let mut current = base.to_path_buf();
+    for part in rel.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".") {
+        if part == ".." {
+            current.push(part);
+            continue;
+        }
+        let exact = current.join(part);
+        if exact.is_dir() {
+            current = exact;
+            continue;
+        }
+        let found = std::fs::read_dir(&current).ok().and_then(|entries| {
+            entries.flatten().find(|entry| entry.file_name().to_string_lossy().eq_ignore_ascii_case(part)).map(|entry| entry.file_name())
+        });
+        current = current.join(found.unwrap_or_else(|| part.into()));
+    }
+    current
+}
+
 impl Loader {
     pub fn open(system_dir: &Path) -> Result<Self, ResolveError> {
         Self::open_with(system_dir, &[])
     }
 
     pub fn open_with(system_dir: &Path, extra: &[String]) -> Result<Self, ResolveError> {
-        let postal2 = system_dir.join("Postal2.ini");
-        let ini = if postal2.is_file() { postal2 } else { system_dir.join("Default.ini") };
+        let ini = find_in_dir(system_dir, "Postal2.ini").or_else(|| find_in_dir(system_dir, "Default.ini")).unwrap_or_else(|| system_dir.join("Postal2.ini"));
         let text = std::fs::read(&ini).map_err(|source| ResolveError::Io { path: ini, source })?;
         let mut paths = search_paths(&String::from_utf8_lossy(&text));
         paths.extend_from_slice(extra);
@@ -110,7 +147,7 @@ impl Loader {
         let mut files = FxHashMap::default();
         for pattern in search_paths {
             let Some((dir, ext)) = pattern.split_once('*') else { continue };
-            let dir = system_dir.join(dir.replace('\\', "/"));
+            let dir = caseless_dir(system_dir, dir);
             let ext = ext.to_ascii_lowercase();
             let entries = match std::fs::read_dir(&dir) {
                 Ok(entries) => entries,
@@ -457,5 +494,18 @@ mod tests {
         let mut loader = Loader { files: [(Caseless("Engine".into()), PathBuf::from("Engine.u"))].into_iter().collect(), ..Loader::default() };
         loader.freeze();
         assert!(matches!(loader.load("Engine"), Err(ResolveError::Frozen(name)) if name == "Engine"));
+    }
+
+    #[test]
+    fn finds_windows_spelling_of_dirs_and_files() {
+        let root = std::env::temp_dir().join(format!("p2-caseless-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("maps")).unwrap();
+        std::fs::write(root.join("maps").join("engine.u"), b"").unwrap();
+        assert_eq!(caseless_dir(&root, "Maps"), root.join("maps"));
+        assert_eq!(caseless_dir(&root.join("system"), "..\\Maps\\"), root.join("system").join("..").join("maps"));
+        assert_eq!(find_in_dir(&root.join("maps"), "Engine.U"), Some(root.join("maps").join("engine.u")));
+        assert_eq!(find_in_dir(&root.join("maps"), "Core.u"), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

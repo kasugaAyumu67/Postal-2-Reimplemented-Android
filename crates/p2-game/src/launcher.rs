@@ -45,7 +45,8 @@ impl Plugin for LauncherPlugin {
 }
 
 pub(crate) fn system_ini(root: &Path) -> anyhow::Result<Ini> {
-    let ini = root.join("System").join("Postal2.ini");
+    let system = root.join("System");
+    let ini = p2_package::find_in_dir(&system, "Postal2.ini").unwrap_or_else(|| system.join("Postal2.ini"));
     Ini::read(&ini).with_context(|| ini.display().to_string())
 }
 

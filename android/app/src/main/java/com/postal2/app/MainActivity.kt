@@ -97,15 +97,35 @@ class MainActivity : ComponentActivity() {
         if (f.isFile) File(f.readText().trim()).takeIf { isUsableGameRoot(it) } else null
     }.getOrNull()
 
-    /// Mismos archivos que exige `p2-host` (install::validate). Linux distingue mayúsculas, así que
-    /// los nombres deben coincidir exactamente. Si no, Jugar se habilitaría y el motor fallaría después.
+    /// Hijo de `dir` llamado `name`, sin distinguir mayúsculas. Los datos se hicieron en Windows
+    /// (`engine.u`, `maps\`), y Android sí distingue.
+    private fun child(dir: File, name: String): File? =
+        File(dir, name).takeIf { it.exists() } ?: dir.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /// Mismos archivos que exige `p2-host` (install::validate), con los nombres sin distinguir mayúsculas.
     private fun isUsableGameRoot(root: File): Boolean {
-        val system = File(root, "System")
-        return root.isDirectory &&
-            File(system, "Core.u").isFile &&
-            File(system, "Engine.u").isFile &&
-            (File(system, "Postal2.ini").isFile || File(system, "Default.ini").isFile) &&
-            File(root, "Maps").isDirectory
+        if (!root.isDirectory) return false
+        val system = child(root, "System")?.takeIf { it.isDirectory } ?: return false
+        return child(system, "Core.u")?.isFile == true &&
+            child(system, "Engine.u")?.isFile == true &&
+            (child(system, "Postal2.ini")?.isFile == true || child(system, "Default.ini")?.isFile == true) &&
+            child(root, "Maps")?.isDirectory == true
+    }
+
+    /// Algunas rutas del motor en Rust siguen usando nombres exactos (`System`, `Maps`, `Postal2.ini`).
+    /// Tras extraer, esos nombres se renombran a su forma canónica para que todo encaje.
+    private fun canonicalizeNames(root: File) {
+        renameToCanonical(root, listOf("System", "Maps"))
+        val system = child(root, "System") ?: return
+        renameToCanonical(system, listOf("Core.u", "Engine.u", "Postal2.ini", "Default.ini", "Version.ini"))
+    }
+
+    private fun renameToCanonical(dir: File, names: List<String>) {
+        for (name in names) {
+            if (File(dir, name).exists()) continue
+            val found = dir.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: continue
+            found.renameTo(File(dir, name))
+        }
     }
 
     private fun refresh(message: String? = null) {
@@ -157,11 +177,13 @@ class MainActivity : ComponentActivity() {
                 ZipInputStream(counted).use { zin ->
                     while (true) {
                         val entry = zin.nextEntry ?: break
-                        if (skip && isOptional(entry.name)) {
+                        // Algunos ZIP hechos en Windows guardan rutas con "\\"; en Linux eso sería un solo nombre de archivo.
+                        val name = entry.name.replace('\\', '/')
+                        if (skip && isOptional(name)) {
                             zin.closeEntry()
                             continue
                         }
-                        val out = File(staging, entry.name).canonicalFile
+                        val out = File(staging, name).canonicalFile
                         // Protección contra "zip slip": nada puede salir de la carpeta de destino.
                         if (out.path.startsWith(destPath)) {
                             if (entry.isDirectory) {
@@ -183,11 +205,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val root = findGameRoot(staging)
+                val found = findGameRoot(staging)
                     ?: throw IllegalStateException(
-                        "El ZIP no es una copia completa: falta System/Core.u, System/Engine.u, System/Postal2.ini (o Default.ini) o Maps/. " +
-                            "Los nombres distinguen mayúsculas."
+                        "El ZIP no es una copia completa: faltan System/Core.u, System/Engine.u, System/Postal2.ini (o Default.ini) o Maps/."
                     )
+
+                val root = found
+                canonicalizeNames(root)
 
                 // La importación está completa: ahora sí se reemplaza la copia anterior.
                 val finalDir = extractDir()
