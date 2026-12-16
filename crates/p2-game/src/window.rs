@@ -9,7 +9,7 @@ use bevy_egui::EguiPrimaryContextPass;
 use p2_engine::map::Session;
 use p2_engine::play::{Play, PlaySystems};
 use p2_host::settings::{self, Settings};
-use p2_host::window::{Display, apply_window, note_video_modes, present_mode, video_modes};
+use p2_host::window::{Display, apply_window, note_video_modes, present_mode, video_modes_known};
 use p2_host::game_dir::known_game_dir;
 use p2_vm::Pointer;
 
@@ -59,7 +59,7 @@ fn apply_display(
     if let Some(new) = new {
         settings.set_if_neq(new);
     }
-    if video_modes().is_empty()
+    if !video_modes_known()
         && let Some(monitor) = monitors.iter().nth(settings.display_number())
     {
         note_video_modes(monitor);

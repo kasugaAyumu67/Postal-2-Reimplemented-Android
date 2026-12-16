@@ -58,8 +58,26 @@ pub fn note_video_modes(monitor: &Monitor) {
     }
 }
 
+/// Whether the platform has reported monitor modes yet (set once, and only when it reports some).
+pub fn video_modes_known() -> bool {
+    VIDEO_MODES.get().is_some()
+}
+
+/// Standard sizes offered when the platform reports no monitor modes (Android does not). The video
+/// menu needs a list to show, so this is the list the port falls back to. Smallest first.
+const FALLBACK_MODES: &[p2_vm::VideoMode] = &[
+    p2_vm::VideoMode { width: 800, height: 600, refresh_rate: 60, bit_depth: 32 },
+    p2_vm::VideoMode { width: 1024, height: 768, refresh_rate: 60, bit_depth: 32 },
+    p2_vm::VideoMode { width: 1280, height: 720, refresh_rate: 60, bit_depth: 32 },
+    p2_vm::VideoMode { width: 1600, height: 900, refresh_rate: 60, bit_depth: 32 },
+    p2_vm::VideoMode { width: 1920, height: 1080, refresh_rate: 60, bit_depth: 32 },
+];
+
 pub fn video_modes() -> &'static [p2_vm::VideoMode] {
-    VIDEO_MODES.get().map_or(&[], Vec::as_slice)
+    match VIDEO_MODES.get() {
+        Some(modes) if !modes.is_empty() => modes,
+        _ => FALLBACK_MODES,
+    }
 }
 
 #[cfg(test)]

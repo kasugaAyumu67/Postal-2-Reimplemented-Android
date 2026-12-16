@@ -19,10 +19,8 @@ use bevy::prelude::bevy_main;
 use bevy::render::RenderPlugin;
 use bevy::render::batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport};
 use bevy::render::{Render, RenderApp, RenderStartup, init_gpu_resource};
-use bevy::ecs::system::{Local, Query, ResMut};
-use bevy::ecs::query::With;
-use bevy::app::Update;
-use bevy::window::{Monitor, PrimaryWindow, Window};
+use bevy::ecs::system::ResMut;
+use bevy::window::Window;
 use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleCleanupPolicy};
 use bevy::app::Plugin;
 use bevy::pbr::prepare_preprocess_pipelines;
@@ -54,15 +52,11 @@ impl Plugin for NoGpuPreprocessPlugin {
     }
 }
 
-/// The window in `p2-game` takes its size from the game's INI (usually 800x600 windowed). On Android the
-/// surface must match the display, or the game draws into a corner of it. Done once, when the display is known.
-fn fit_window_to_screen(monitors: Query<&Monitor>, mut windows: Query<&mut Window, With<PrimaryWindow>>, mut done: Local<bool>) {
-    if *done {
-        return;
-    }
-    let (Some(monitor), Ok(mut window)) = (monitors.iter().next(), windows.single_mut()) else { return };
-    window.resolution.set_physical_resolution(monitor.physical_width, monitor.physical_height);
-    *done = true;
+/// Default window size, the port's 1600x900. The game's video menu changes it from here.
+fn android_window() -> Window {
+    let mut window = window::primary_window();
+    window.resolution = (1600u32, 900u32).into();
+    window
 }
 
 fn force_no_gpu_preprocessing(mut support: ResMut<GpuPreprocessingSupport>) {
@@ -98,7 +92,7 @@ fn main() {
             DefaultPlugins
                 // compiler when Bevy compiled them on the async compute pool.
                 .set(RenderPlugin { render_creation: wgpu.into(), synchronous_pipeline_compilation: true, ..Default::default() })
-                .set(WindowPlugin { primary_window: Some(window::primary_window()), ..Default::default() })
+                .set(WindowPlugin { primary_window: Some(android_window()), ..Default::default() })
                 .set(WinitPlugin { run_on_any_thread: true })
                 .set(log_plugin()),
             EguiPlugin::default(),
@@ -110,7 +104,6 @@ fn main() {
             input::PlayerInputPlugin,
             touch::TouchControlsPlugin,
             NoGpuPreprocessPlugin,
-        ))
-        .add_systems(Update, fit_window_to_screen);
+        ));
     app.run();
 }
