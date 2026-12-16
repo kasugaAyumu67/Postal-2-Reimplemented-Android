@@ -54,15 +54,18 @@ fn apply_display(
     monitors: Query<&Monitor>,
     mut settings: ResMut<Settings>,
 ) {
+    // Read the monitor's modes before the world check: the video menu runs with no world loaded, and
+    // reading them only in-world left the menu on the fallback list.
+    if !video_modes_known() {
+        let display = settings.display_number();
+        for monitor in monitors.iter().nth(display) {
+            note_video_modes(monitor);
+        }
+    }
     let Some(world) = play.world_mut() else { return };
     let (request, new) = world.take_display();
     if let Some(new) = new {
         settings.set_if_neq(new);
-    }
-    if !video_modes_known()
-        && let Some(monitor) = monitors.iter().nth(settings.display_number())
-    {
-        note_video_modes(monitor);
     }
     if let Some([x, y]) = world.take_set_mouse() {
         window.set_cursor_position(Some(bevy::math::Vec2::new(x, y)));
