@@ -194,6 +194,9 @@ fn queue_mask_pipeline(
     mask: Res<ShadowMask>,
     views: Query<(Option<&ShadowFilteringMethod>, Has<ContactShadows>), With<WorldCamera>>,
 ) {
+    if !crate::gpu::COMPUTE_ENABLED {
+        return;
+    }
     let MaskPipeline { sun, sun_contact, layout, pipelines } = &mut *pipeline;
     let softness = mask.softness;
     let settings = [ShadowFilteringMethod::Hardware2x2, ShadowFilteringMethod::Gaussian].into_iter().flat_map(|filter| [false, true].map(move |contact| MaskKey::for_view(Some(&filter), contact, softness)));

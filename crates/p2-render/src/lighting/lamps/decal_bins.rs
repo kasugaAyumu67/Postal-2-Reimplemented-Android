@@ -4,7 +4,7 @@ use bevy::app::App;
 use bevy::asset::Handle;
 use bevy::core_pipeline::prepass::ViewPrepassTextures;
 use bevy::core_pipeline::schedule::Core3d;
-use bevy::ecs::prelude::{Commands, Local, Res, ResMut, Resource, With};
+use bevy::ecs::prelude::{Commands, Local, Query, Res, ResMut, Resource, With};
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::pbr::decal::clustered::{DecalsBuffer, RenderClusteredDecals};
 use bevy::render::diagnostic::RecordDiagnostics;
@@ -73,8 +73,11 @@ fn init_bin_pipeline(mut commands: Commands, device: Res<RenderDevice>) {
     commands.insert_resource(BinPipeline { layout, pipeline: None, params });
 }
 
-fn queue_bin_pipeline(cache: Res<PipelineCache>, mut pipeline: ResMut<BinPipeline>) {
-    if pipeline.pipeline.is_none() {
+/// Queued only once a world camera exists, the same condition `bin_decals` runs under. Queued on the
+/// first frame, it built the `bin` compute shader at start-up, before any map, and that build is what
+/// crashed the Mali driver on Android.
+fn queue_bin_pipeline(cache: Res<PipelineCache>, mut pipeline: ResMut<BinPipeline>, views: Query<(), With<WorldCamera>>) {
+    if crate::gpu::COMPUTE_ENABLED && pipeline.pipeline.is_none() && !views.is_empty() {
         let layout = pipeline.layout.clone();
         pipeline.pipeline = Some(cache.queue_compute_pipeline(ComputePipelineDescriptor {
             label: Some(LABEL.into()),

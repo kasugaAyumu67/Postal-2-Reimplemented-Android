@@ -125,9 +125,9 @@ pub struct BloomPipeline {
     composite_layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
     fullscreen: FullscreenShader,
-    first: CachedComputePipelineId,
-    down: CachedComputePipelineId,
-    up: CachedComputePipelineId,
+    first: Option<CachedComputePipelineId>,
+    down: Option<CachedComputePipelineId>,
+    up: Option<CachedComputePipelineId>,
 }
 
 fn init_bloom_pipeline(mut commands: Commands, render_device: Res<RenderDevice>, pipeline_cache: Res<PipelineCache>, fullscreen: Res<FullscreenShader>) {
@@ -160,7 +160,11 @@ fn init_bloom_pipeline(mut commands: Commands, render_device: Res<RenderDevice>,
             ..Default::default()
         })
     };
-    let (first, down, up) = (compute(&down_layout, "downsample_first"), compute(&down_layout, "downsample"), compute(&up_layout, "upsample"));
+    let (first, down, up) = if crate::gpu::COMPUTE_ENABLED {
+        (Some(compute(&down_layout, "downsample_first")), Some(compute(&down_layout, "downsample")), Some(compute(&up_layout, "upsample")))
+    } else {
+        (None, None, None)
+    };
     commands.insert_resource(BloomPipeline { down_layout, up_layout, composite_layout, sampler, fullscreen: fullscreen.clone(), first, down, up });
 }
 
@@ -303,9 +307,9 @@ fn draw_bloom(
     let entity = view.entity();
     let (target, camera, prepared, chain) = view.into_inner();
     let (Some(first), Some(down), Some(up), Some(composite), Some(uniform)) = (
-        pipeline_cache.get_compute_pipeline(pipeline.first),
-        pipeline_cache.get_compute_pipeline(pipeline.down),
-        pipeline_cache.get_compute_pipeline(pipeline.up),
+        pipeline.first.and_then(|id| pipeline_cache.get_compute_pipeline(id)),
+        pipeline.down.and_then(|id| pipeline_cache.get_compute_pipeline(id)),
+        pipeline.up.and_then(|id| pipeline_cache.get_compute_pipeline(id)),
         pipeline_cache.get_render_pipeline(prepared.composite),
         uniforms.0.binding(),
     ) else {

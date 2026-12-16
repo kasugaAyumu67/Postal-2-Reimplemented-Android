@@ -230,7 +230,7 @@ pub(super) fn rebuild_if_stale(world: &mut World) {
     if !stale && follow_moved_meshes(world) {
         return;
     }
-    if world.resource::<WorldPass>().pipeline.is_none() {
+    if crate::gpu::COMPUTE_ENABLED && world.resource::<WorldPass>().pipeline.is_none() {
         let pipeline = cull_pipeline(world.resource::<PipelineCache>());
         world.resource_mut::<WorldPass>().pipeline = Some(pipeline);
     }

@@ -396,7 +396,7 @@ fn prepare_pools(
     mut views: Query<(Entity, &ExtractedView, &GpuDroplets, Option<&mut DropletPool>, Option<&ShadowFilteringMethod>)>,
 ) {
     for (entity, view, droplets, pool, filter) in &mut views {
-        if pipeline.simulate.is_none() {
+        if crate::gpu::COMPUTE_ENABLED && pipeline.simulate.is_none() {
             pipeline.simulate = Some(cache.queue_compute_pipeline(ComputePipelineDescriptor {
                 label: Some(STEP_LABEL.into()),
                 layout: vec![pipeline.sun_layout.clone(), pipeline.simulate_layout.clone()],

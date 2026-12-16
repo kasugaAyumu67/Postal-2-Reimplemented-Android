@@ -212,6 +212,9 @@ pub(super) fn cache_lamp_visibility(
     if state.done >= visibility.jobs.len() {
         return;
     }
+    if !crate::gpu::COMPUTE_ENABLED {
+        return;
+    }
     let pipeline = state.pipeline.get_or_insert_with(|| queue_pipeline(&cache));
     let (Some(compute), Some(jobs), Some(target), Some(book_image), Some(shadows)) = (cache.get_compute_pipeline(pipeline.id), &state.jobs, images.get(target), images.get(book), images.get(shadows)) else {
         return;

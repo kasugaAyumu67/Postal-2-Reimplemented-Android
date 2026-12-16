@@ -197,7 +197,7 @@ fn step_layer(
     recorder: Option<Res<DiagnosticsRecorder>>,
 ) {
     let Some(frame) = frame.filter(|frame| frame.capacity > 0 && !frame.active.is_empty()) else { return };
-    if pipelines.entries.is_none() {
+    if crate::gpu::COMPUTE_ENABLED && pipelines.entries.is_none() {
         let layout = pipelines.layout.clone();
         pipelines.entries = Some(["hold", "pipes", "level", "publish", "kick", "emit"].map(|entry| {
             cache.queue_compute_pipeline(ComputePipelineDescriptor {
