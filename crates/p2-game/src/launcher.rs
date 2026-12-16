@@ -46,7 +46,8 @@ impl Plugin for LauncherPlugin {
 
 pub(crate) fn system_ini(root: &Path) -> anyhow::Result<Ini> {
     let system = root.join("System");
-    let ini = p2_package::find_in_dir(&system, "Postal2.ini").unwrap_or_else(|| system.join("Postal2.ini"));
+    // Same rule as install::validate and the loader: Postal2.ini, or Default.ini when a copy has only that.
+    let ini = p2_package::find_in_dir(&system, "Postal2.ini").or_else(|| p2_package::find_in_dir(&system, "Default.ini")).unwrap_or_else(|| system.join("Postal2.ini"));
     Ini::read(&ini).with_context(|| ini.display().to_string())
 }
 
