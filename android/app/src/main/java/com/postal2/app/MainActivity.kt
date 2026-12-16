@@ -1,6 +1,9 @@
 package com.postal2.app
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Intent
+import android.os.Build
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +17,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
+import java.util.Date
 import java.util.Locale
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -85,7 +89,48 @@ class MainActivity : ComponentActivity() {
             addView(playButton)
         }
         setContentView(root)
+        recordPreviousExits()
         refresh()
+    }
+
+    /// Un crash nativo (GPU, segfault) salta el hook de pánico de Rust, así que no deja nada en
+    /// diagnostics.txt. Android sí guarda el motivo de cada salida del proceso y, para los crashes
+    /// nativos, el stack trace. Al abrir la app se copian a `last_exit.txt`, en la carpeta de la app
+    /// del almacenamiento, que se ve desde el gestor de archivos (sin adb).
+    private fun recordPreviousExits() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val am = getSystemService(ActivityManager::class.java) ?: return
+        val prefs = getSharedPreferences("exits", MODE_PRIVATE)
+        val seen = prefs.getLong("last_ts", 0L)
+        val fresh = am.getHistoricalProcessExitReasons(packageName, 0, 8).filter { it.timestamp > seen }
+        if (fresh.isEmpty()) return
+        val text = buildString {
+            for (exit in fresh.sortedBy { it.timestamp }) {
+                append("== ${Date(exit.timestamp)} motivo=${reasonName(exit.reason)} (${exit.reason}) estado=${exit.status}\n")
+                append("descripción: ${exit.description}\n")
+                exit.traceInputStream?.use { input ->
+                    // Los tombstones nativos pueden ser grandes; con 2 MB sobra para el trace de los hilos.
+                    val bytes = input.readNBytes(2 * 1024 * 1024)
+                    append(String(bytes, Charsets.UTF_8))
+                    append("\n")
+                }
+                append("\n")
+            }
+        }
+        val dir = getExternalFilesDir(null) ?: filesDir
+        runCatching { File(dir, "last_exit.txt").writeText(text) }
+        prefs.edit().putLong("last_ts", fresh.maxOf { it.timestamp }).apply()
+    }
+
+    private fun reasonName(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_CRASH -> "crash (Java)"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash nativo"
+        ApplicationExitInfo.REASON_ANR -> "ANR"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "memoria baja"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "salida normal"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "cerrada por el usuario"
+        ApplicationExitInfo.REASON_OTHER -> "otro"
+        else -> "código $reason"
     }
 
     private fun gameRootFile() = File(filesDir, "game_root.txt")

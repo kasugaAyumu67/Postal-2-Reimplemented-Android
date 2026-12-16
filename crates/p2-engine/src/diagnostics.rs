@@ -285,6 +285,11 @@ fn flush_on_exit(mut exits: MessageReader<AppExit>, log: Res<DiagnosticsLog>) {
     }
 }
 
+/// Seconds after start during which the log is written every frame. A native crash (GPU driver,
+/// segfault) skips the panic hook and loses whatever was not yet written, so the first seconds, where
+/// start-up crashes happen, are written as they come.
+const EARLY_SECONDS: f32 = 5.0;
+
 fn write_file(
     time: Res<Time<Real>>,
     log: Res<DiagnosticsLog>,
@@ -296,6 +301,10 @@ fn write_file(
     let first = since.is_none();
     let (seconds, frames) = since.get_or_insert((0.0, 0));
     *frames += 1;
+    if STARTED.get().is_some_and(|started| started.elapsed().as_secs_f32() < EARLY_SECONDS) {
+        write_pending(&log, &mut file);
+        return;
+    }
     if !a_second_passed(seconds, time.delta_secs()) && !first {
         return;
     }
@@ -304,18 +313,29 @@ fn write_file(
     let (actors, live) = particles.map_or((0, 0), |particles| particles.particle_counts());
     overlay.summary = format!("frame {ms:.1} ms ({:.0} fps) | particle actors {actors}, live particles {live}", 1000.0 / ms.max(0.001));
     log.record(Level::INFO, "diagnostics", &format!("summary frame_ms={ms:.1} particle_actors={actors} live_particles={live}"));
+    write_pending(&log, &mut file);
+}
+
+/// Appends the lines logged since the last write to `diagnostics.txt`, opening it on first use.
+fn write_pending(log: &DiagnosticsLog, file: &mut Option<std::fs::File>) {
     let text = log.take_pending();
-    let Some(path) = file_path() else { return };
+    if text.is_empty() {
+        return;
+    }
     if file.is_none() {
+        let Some(path) = file_path() else { return };
         match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
             Ok(opened) => *file = Some(opened),
-            Err(error) => bevy::log::warn_once!("opening {}: {error}", path.display()),
+            Err(error) => {
+                bevy::log::warn_once!("opening {}: {error}", path.display());
+                return;
+            }
         }
     }
     if let Some(file) = file.as_mut()
         && let Err(error) = std::io::Write::write_all(file, text.as_bytes())
     {
-        bevy::log::warn_once!("writing {}: {error}", path.display());
+        bevy::log::warn_once!("writing diagnostics.txt: {error}");
     }
 }
 

@@ -501,6 +501,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("p2-caseless-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("maps")).unwrap();
+        std::fs::create_dir_all(root.join("system")).unwrap();
         std::fs::write(root.join("maps").join("engine.u"), b"").unwrap();
         assert_eq!(caseless_dir(&root, "Maps"), root.join("maps"));
         assert_eq!(caseless_dir(&root.join("system"), "..\\Maps\\"), root.join("system").join("..").join("maps"));
