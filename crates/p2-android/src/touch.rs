@@ -1,138 +1,101 @@
-//! Touch controls for Android. Fingers are mapped onto the same key names the desktop input
-//! uses, so the game's own bindings decide what each control does. Layout and hit testing come
-//! from `p2touch`. Runs after the desktop keyboard/mouse reader in `input.rs`.
+//! Touch input for Android, with no on-screen buttons. A finger inside the movement stick zone
+//! (bottom-left, from `p2touch`'s layout) drives WASD. Any other finger is a mouse: it moves the
+//! cursor and the look, and a short tap is a left click. Keys are the desktop names, so the game's
+//! own bindings decide what each one does. Runs after the desktop keyboard/mouse reader in `input.rs`.
 
 use std::collections::HashMap;
 
 use bevy::app::{App, Plugin, Update};
-use bevy::ecs::error::Result;
 use bevy::ecs::prelude::{Res, ResMut, Resource, Single};
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::input::touch::Touches;
+use bevy::math::Vec2;
 use bevy::state::prelude::in_state;
 use bevy::window::Window;
-use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use p2_engine::play::{PlayerInput, PlaySystems};
-use p2touch::{Action, Layout};
+use p2touch::Layout;
 
 use crate::input::read_player_input;
 use crate::launcher::GameState;
-
-/// Keys sent for each control. Assumes the default bindings of POSTAL 2 (W/A/S/D move, Space jump).
-/// TODO: read the live bindings with the VM's BINDING2KEYSTR instead of hard-coding them.
-fn key_for(action: Action) -> &'static str {
-    match action {
-        Action::Fire => "LeftMouse",
-        Action::AltFire => "RightMouse",
-        Action::Reload => "R",
-        Action::Jump => "Space",
-        Action::Crouch => "C",
-        Action::Use => "E",
-        Action::Pause => "Escape",
-        Action::Holster => "H",
-        Action::Kick => "F",
-        Action::NextWeapon => "MouseWheelDown",
-        Action::PrevWeapon => "MouseWheelUp",
-    }
-}
-
-/// Buttons that are held while the finger is down. The rest fire once on press.
-fn is_hold(action: Action) -> bool {
-    matches!(action, Action::Fire | Action::AltFire | Action::Jump | Action::Crouch | Action::Kick)
-}
-
-fn label_for(action: Action) -> &'static str {
-    match action {
-        Action::Fire => "Fuego",
-        Action::AltFire => "Alt",
-        Action::Reload => "Recargar",
-        Action::Jump => "Saltar",
-        Action::Crouch => "Agachar",
-        Action::Use => "Usar",
-        Action::Pause => "II",
-        Action::Holster => "Guardar",
-        Action::Kick => "Patear",
-        Action::NextWeapon => ">",
-        Action::PrevWeapon => "<",
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    Stick,
-    Look,
-    Button(Action),
-}
-
-#[derive(Resource, Default)]
-pub struct TouchState {
-    layout: Layout,
-    fingers: HashMap<u64, Role>,
-    held_keys: Vec<&'static str>,
-}
 
 /// Look sensitivity: pixels of finger travel to raw mouse pixels.
 const LOOK_SCALE: f32 = 1.5;
 /// Stick deflection needed before a direction key is sent.
 const STICK_THRESHOLD: f32 = 0.3;
+/// Finger travel (logical px) above which a touch is a drag, not a tap.
+const TAP_SLOP: f32 = 12.0;
+
+#[derive(Clone, Copy)]
+enum Finger {
+    Stick,
+    Mouse { start: Vec2, moved: bool },
+}
+
+#[derive(Resource, Default)]
+pub struct TouchState {
+    layout: Layout,
+    fingers: HashMap<u64, Finger>,
+    held_keys: Vec<&'static str>,
+}
 
 pub struct TouchControlsPlugin;
 
 impl Plugin for TouchControlsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<TouchState>()
-            .add_systems(Update, touch_input.after(read_player_input).in_set(PlaySystems::Input).run_if(in_state(GameState::Playing)))
-            .add_systems(EguiPrimaryContextPass, draw_overlay.run_if(in_state(GameState::Playing)));
+        app.init_resource::<TouchState>().add_systems(
+            Update,
+            touch_input.after(read_player_input).in_set(PlaySystems::Input).run_if(in_state(GameState::Playing)),
+        );
     }
 }
 
-fn touch_input(touches: Res<Touches>, window: Single<&Window>, mut state: ResMut<TouchState>, mut input: ResMut<PlayerInput>) {
+fn touch_input(touches: Res<Touches>, mut window: Single<&mut Window>, mut state: ResMut<TouchState>, mut input: ResMut<PlayerInput>) {
     let (w, h) = (window.width(), window.height());
     let min_side = w.min(h);
     let stick_center = (state.layout.stick.x * w, state.layout.stick.y * h);
     let stick_radius = state.layout.stick.size * min_side * 0.5;
 
+    // A finger that lifts without travelling is a tap: one left click.
     for touch in touches.iter_just_released() {
-        state.fingers.remove(&touch.id());
+        if let Some(Finger::Mouse { moved: false, .. }) = state.fingers.remove(&touch.id()) {
+            input.key_events.push(("LeftMouse", true));
+            input.key_events.push(("LeftMouse", false));
+        }
     }
 
     for touch in touches.iter_just_pressed() {
         let p = touch.position();
-        let role = if dist((p.x, p.y), stick_center) <= stick_radius * 1.3 {
-            Role::Stick
-        } else if let Some(action) = state.layout.hit(p.x, p.y, w, h) {
-            if is_hold(action) {
-                Role::Button(action)
-            } else {
-                // One press, one release, same frame: the game sees a tap.
-                let key = key_for(action);
-                input.key_events.push((key, true));
-                input.key_events.push((key, false));
-                continue;
-            }
-        } else if p.x > w * 0.5 {
-            Role::Look
+        let finger = if dist((p.x, p.y), stick_center) <= stick_radius * 1.3 {
+            Finger::Stick
         } else {
-            continue;
+            Finger::Mouse { start: p, moved: false }
         };
-        state.fingers.insert(touch.id(), role);
+        state.fingers.insert(touch.id(), finger);
     }
 
     let mut held: Vec<&'static str> = Vec::new();
     let mut axes = (0.0, 0.0);
     let mut look = (0.0, 0.0);
+    let mut cursor = None;
     for touch in touches.iter() {
-        let Some(&role) = state.fingers.get(&touch.id()) else { continue };
+        let Some(finger) = state.fingers.get_mut(&touch.id()) else { continue };
         let p = touch.position();
-        match role {
-            Role::Stick => axes = Layout::stick_axes(stick_center, (p.x, p.y), stick_radius),
-            Role::Look => {
+        match finger {
+            Finger::Stick => axes = Layout::stick_axes(stick_center, (p.x, p.y), stick_radius),
+            Finger::Mouse { start, moved } => {
+                if !*moved && p.distance(*start) > TAP_SLOP {
+                    *moved = true;
+                }
                 let prev = touch.previous_position();
                 look.0 += (p.x - prev.x) * LOOK_SCALE;
                 look.1 += (p.y - prev.y) * LOOK_SCALE;
+                // The cursor follows the finger, so menus and the pointer track it.
+                cursor = Some(p);
             }
-            Role::Button(action) => held.push(key_for(action)),
         }
+    }
+    if let Some(position) = cursor {
+        window.set_cursor_position(Some(position));
     }
 
     let (ax, ay) = axes;
@@ -170,35 +133,4 @@ fn touch_input(touches: Res<Touches>, window: Single<&Window>, mut state: ResMut
 
 fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
-}
-
-fn draw_overlay(mut contexts: EguiContexts, state: Res<TouchState>) -> Result {
-    let ctx = contexts.ctx_mut()?;
-    let rect = ctx.viewport_rect();
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("p2_touch_overlay")));
-    let (w, h) = (rect.width(), rect.height());
-    let min_side = w.min(h);
-    let origin = rect.min;
-
-    let stick = &state.layout.stick;
-    if stick.visible {
-        let center = origin + egui::vec2(stick.x * w, stick.y * h);
-        let alpha = (stick.opacity * 255.0) as u8;
-        painter.circle_stroke(center, stick.size * min_side * 0.5, egui::Stroke::new(2.0, egui::Color32::from_white_alpha(alpha)));
-    }
-    for button in state.layout.buttons.iter().filter(|b| b.visible) {
-        let center = origin + egui::vec2(button.x * w, button.y * h);
-        let radius = button.size * min_side * 0.5;
-        let alpha = (button.opacity * 255.0) as u8;
-        painter.circle_filled(center, radius, egui::Color32::from_white_alpha(alpha / 4));
-        painter.circle_stroke(center, radius, egui::Stroke::new(2.0, egui::Color32::from_white_alpha(alpha)));
-        painter.text(
-            center,
-            egui::Align2::CENTER_CENTER,
-            label_for(button.action),
-            egui::FontId::proportional((radius * 0.5).max(10.0)),
-            egui::Color32::from_white_alpha(alpha),
-        );
-    }
-    Ok(())
 }

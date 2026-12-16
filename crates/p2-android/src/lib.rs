@@ -19,7 +19,10 @@ use bevy::prelude::bevy_main;
 use bevy::render::RenderPlugin;
 use bevy::render::batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport};
 use bevy::render::{Render, RenderApp, RenderStartup, init_gpu_resource};
-use bevy::ecs::system::ResMut;
+use bevy::ecs::system::{Local, Query, ResMut};
+use bevy::ecs::query::With;
+use bevy::app::Update;
+use bevy::window::{Monitor, PrimaryWindow, Window};
 use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleCleanupPolicy};
 use bevy::app::Plugin;
 use bevy::pbr::prepare_preprocess_pipelines;
@@ -49,6 +52,17 @@ impl Plugin for NoGpuPreprocessPlugin {
         render.add_systems(RenderStartup, force_no_gpu_preprocessing.after(init_gpu_resource::<GpuPreprocessingSupport>));
         let _ = render.remove_systems_in_set(Render, prepare_preprocess_pipelines, ScheduleCleanupPolicy::RemoveSystemsOnly);
     }
+}
+
+/// The window in `p2-game` takes its size from the game's INI (usually 800x600 windowed). On Android the
+/// surface must match the display, or the game draws into a corner of it. Done once, when the display is known.
+fn fit_window_to_screen(monitors: Query<&Monitor>, mut windows: Query<&mut Window, With<PrimaryWindow>>, mut done: Local<bool>) {
+    if *done {
+        return;
+    }
+    let (Some(monitor), Ok(mut window)) = (monitors.iter().next(), windows.single_mut()) else { return };
+    window.resolution.set_physical_resolution(monitor.physical_width, monitor.physical_height);
+    *done = true;
 }
 
 fn force_no_gpu_preprocessing(mut support: ResMut<GpuPreprocessingSupport>) {
@@ -96,6 +110,7 @@ fn main() {
             input::PlayerInputPlugin,
             touch::TouchControlsPlugin,
             NoGpuPreprocessPlugin,
-        ));
+        ))
+        .add_systems(Update, fit_window_to_screen);
     app.run();
 }
