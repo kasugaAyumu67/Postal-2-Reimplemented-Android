@@ -18,9 +18,11 @@ use bevy::app::{App, PluginGroup};
 use bevy::prelude::bevy_main;
 use bevy::render::RenderPlugin;
 use bevy::render::batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport};
-use bevy::render::{RenderApp, RenderStartup, init_gpu_resource};
+use bevy::render::{Render, RenderApp, RenderStartup, init_gpu_resource};
 use bevy::ecs::system::ResMut;
-use bevy::ecs::schedule::IntoScheduleConfigs;
+use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleCleanupPolicy};
+use bevy::app::Plugin;
+use bevy::pbr::prepare_preprocess_pipelines;
 use bevy::render::settings::{InstanceFlags, WgpuFeatures, WgpuSettings};
 use bevy::window::WindowPlugin;
 use bevy::winit::WinitPlugin;
@@ -29,14 +31,27 @@ use p2_engine::P2EnginePlugins;
 use p2_engine::diagnostics::{P2DiagnosticsPlugins, log_plugin, start_diagnostics};
 use p2_engine::map::MapLoadPlugin;
 
-/// Turns GPU preprocessing and GPU culling off on this device.
+/// Turns off Bevy's GPU preprocessing on this device, so no compute pipeline from it is ever built.
 ///
-/// Bevy decides the support level in `RenderStartup` and only excludes Mali drivers below r48. This
-/// device (Mali-G925, driver r49p1) passes that check and crashed with SIGSEGV inside the driver's
-/// `vkCreateComputePipelines`, from Bevy's pipeline cache, on the first frames (see `last_exit.txt`).
-/// Setting the mode to `None` after Bevy's own system keeps Bevy from queuing its preprocessing and
-/// culling compute pipelines on this device.
-fn no_gpu_preprocessing(mut support: ResMut<GpuPreprocessingSupport>) {
+/// The crash (SIGSEGV inside the Mali driver's `vkCreateComputePipelines`, from Bevy's pipeline cache,
+/// on the first frames; see `last_exit.txt`) comes from compute pipelines that Bevy builds at start-up.
+/// Bevy's `prepare_preprocess_pipelines` builds its preprocess and indirect-parameter pipelines on every
+/// device, whatever the support level, so this plugin removes that system, and sets the support to
+/// `None` so cameras stop using the preprocessing path.
+struct NoGpuPreprocessPlugin;
+
+impl Plugin for NoGpuPreprocessPlugin {
+    fn build(&self, _app: &mut App) {}
+
+    // Runs after every plugin's `finish`, so Bevy's own systems are already registered.
+    fn cleanup(&self, app: &mut App) {
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render.add_systems(RenderStartup, force_no_gpu_preprocessing.after(init_gpu_resource::<GpuPreprocessingSupport>));
+        let _ = render.remove_systems_in_set(Render, prepare_preprocess_pipelines, ScheduleCleanupPolicy::RemoveSystemsOnly);
+    }
+}
+
+fn force_no_gpu_preprocessing(mut support: ResMut<GpuPreprocessingSupport>) {
     support.max_supported_mode = GpuPreprocessingMode::None;
 }
 
@@ -58,7 +73,9 @@ fn main() {
     // Same as the old Android port, which ran on this device: default backend, and no texture binding
     // arrays. The renderer then takes its non-bindless path (world/view checks this feature).
     let mut wgpu = WgpuSettings {
-        disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY | WgpuFeatures::TEXTURE_BINDING_ARRAY),
+        // MULTI_DRAW_INDIRECT_COUNT off: the world pass then takes its existing non-chunked path, so
+        // Bevy's world-cull compute pipeline is never built on this device.
+        disabled_features: Some(WgpuFeatures::PIPELINE_STATISTICS_QUERY | WgpuFeatures::TEXTURE_BINDING_ARRAY | WgpuFeatures::MULTI_DRAW_INDIRECT_COUNT),
         ..Default::default()
     };
     wgpu.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
@@ -78,9 +95,7 @@ fn main() {
             window::GameWindowPlugin,
             input::PlayerInputPlugin,
             touch::TouchControlsPlugin,
+            NoGpuPreprocessPlugin,
         ));
-    if let Some(render) = app.get_sub_app_mut(RenderApp) {
-        render.add_systems(RenderStartup, no_gpu_preprocessing.after(init_gpu_resource::<GpuPreprocessingSupport>));
-    }
     app.run();
 }
