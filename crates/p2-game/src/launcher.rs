@@ -106,9 +106,15 @@ fn launcher(
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .show(contexts.ctx_mut()?, |ui| {
-            if state.installs.is_empty() {
-                ui.label("No POSTAL 2 install was found. Pick its folder with Browse.");
-            } else {
+            // The message is about the auto-detected list; a valid chosen folder (`form.info`) means there is an install.
+            if state.installs.is_empty() && form.info.is_none() {
+                let message = if cfg!(target_os = "android") {
+                    "No POSTAL 2 install is ready. Import its ZIP from the main screen."
+                } else {
+                    "No POSTAL 2 install was found. Pick its folder with Browse."
+                };
+                ui.label(message);
+            } else if !state.installs.is_empty() {
                 ui.label("POSTAL 2 installs found on this computer:");
                 for dir in &state.installs {
                     let chosen = form.info.as_ref().is_some_and(|info| &info.dir == dir);
