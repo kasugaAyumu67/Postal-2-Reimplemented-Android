@@ -94,8 +94,19 @@ class MainActivity : ComponentActivity() {
     /// Carpeta del juego guardada por la última importación, o null si no hay datos válidos.
     private fun currentGameRoot(): File? = runCatching {
         val f = gameRootFile()
-        if (f.isFile) File(f.readText().trim()).takeIf { it.isDirectory } else null
+        if (f.isFile) File(f.readText().trim()).takeIf { isUsableGameRoot(it) } else null
     }.getOrNull()
+
+    /// Mismos archivos que exige `p2-host` (install::validate). Linux distingue mayúsculas, así que
+    /// los nombres deben coincidir exactamente. Si no, Jugar se habilitaría y el motor fallaría después.
+    private fun isUsableGameRoot(root: File): Boolean {
+        val system = File(root, "System")
+        return root.isDirectory &&
+            File(system, "Core.u").isFile &&
+            File(system, "Engine.u").isFile &&
+            (File(system, "Postal2.ini").isFile || File(system, "Default.ini").isFile) &&
+            File(root, "Maps").isDirectory
+    }
 
     private fun refresh(message: String? = null) {
         val root = currentGameRoot()
@@ -173,7 +184,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val root = findGameRoot(staging)
-                    ?: throw IllegalStateException("El ZIP no contiene las carpetas System/ y Maps/")
+                    ?: throw IllegalStateException(
+                        "El ZIP no es una copia completa: falta System/Core.u, System/Engine.u, System/Postal2.ini (o Default.ini) o Maps/. " +
+                            "Los nombres distinguen mayúsculas."
+                    )
 
                 // La importación está completa: ahora sí se reemplaza la copia anterior.
                 val finalDir = extractDir()
@@ -205,9 +219,7 @@ class MainActivity : ComponentActivity() {
 
     /// Busca la carpeta que contiene System/ y Maps/ (hasta 4 niveles, porque el ZIP suele traer una carpeta envolvente).
     private fun findGameRoot(dir: File): File? =
-        dir.walkTopDown().maxDepth(4).firstOrNull {
-            it.isDirectory && File(it, "System").isDirectory && File(it, "Maps").isDirectory
-        }
+        dir.walkTopDown().maxDepth(4).firstOrNull { isUsableGameRoot(it) }
 }
 
 /// Stream que cuenta los bytes leídos. Sirve para calcular el progreso de la extracción.

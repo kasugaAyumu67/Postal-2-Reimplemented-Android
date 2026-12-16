@@ -114,6 +114,16 @@ fn file_line(level: Level, target: &str, message: &str) -> String {
     format!("{:.3}\t{level}\t{target}\t{message}", STARTED.get_or_init(Instant::now).elapsed().as_secs_f64())
 }
 
+/// Where the diagnostics file goes. On Android `current_exe()` is the zygote's `/system/bin/app_process`,
+/// which the app cannot write to, so every panic report was lost silently. Use the app's private files
+/// folder there (the same folder `p2-host`'s `game_dir` reads `game_root.txt` from).
+#[cfg(target_os = "android")]
+fn file_path() -> Option<PathBuf> {
+    const FILES_DIRS: [&str; 2] = ["/data/data/com.postal2.app/files", "/data/user/0/com.postal2.app/files"];
+    FILES_DIRS.iter().map(PathBuf::from).find(|dir| dir.is_dir()).map(|dir| dir.join("diagnostics.txt"))
+}
+
+#[cfg(not(target_os = "android"))]
 fn file_path() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("diagnostics.txt")))
 }
