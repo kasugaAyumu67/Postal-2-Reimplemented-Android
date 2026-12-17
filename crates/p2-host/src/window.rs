@@ -53,8 +53,16 @@ pub fn present_mode(vsync: bool, triple_buffering: bool) -> PresentMode {
 static VIDEO_MODES: std::sync::OnceLock<Vec<p2_vm::VideoMode>> = std::sync::OnceLock::new();
 
 pub fn note_video_modes(monitor: &Monitor) {
-    if !monitor.video_modes.is_empty() {
-        VIDEO_MODES.get_or_init(|| monitor.video_modes.iter().map(|mode| p2_vm::VideoMode { width: mode.physical_size.x, height: mode.physical_size.y, refresh_rate: mode.refresh_rate_millihertz / 1000, bit_depth: u32::from(mode.bit_depth) }).collect());
+    // Android can report a placeholder 0x0 mode (winit: "Could not find valid fullscreen video mode").
+    // Keep only real sizes; if none are left, store nothing so `video_modes` falls back to the standard list.
+    let modes: Vec<p2_vm::VideoMode> = monitor
+        .video_modes
+        .iter()
+        .filter(|mode| mode.physical_size.x > 0 && mode.physical_size.y > 0)
+        .map(|mode| p2_vm::VideoMode { width: mode.physical_size.x, height: mode.physical_size.y, refresh_rate: mode.refresh_rate_millihertz / 1000, bit_depth: u32::from(mode.bit_depth) })
+        .collect();
+    if !modes.is_empty() {
+        VIDEO_MODES.get_or_init(|| modes);
     }
 }
 
