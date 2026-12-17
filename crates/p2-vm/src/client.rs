@@ -74,9 +74,17 @@ impl<L: LoaderRef> Vm<L> {
     /// once the viewport is known. Without it `GetPlayerOwner()` is none, and every
     /// `GetPlayerOwner().ConsoleCommand(...)` in the menus is dropped: the video menu's resolution query
     /// never ran.
+    ///
+    /// The menu root is the master's `BaseMenu` (a `ShellRootWindow`; the install tests check it). The
+    /// master itself has no `Root` property, so reading `master.Root` always came back empty and the
+    /// viewport was never attached. `Root` is kept only as a fallback.
     pub fn attach_root_viewport(&mut self) {
         let (Some(master), Some(viewport)) = (self.host.client.master, self.host.client.viewport) else { return };
-        let Some(Value::Object(Some(root))) = self.store.get(master, "Root") else { return };
+        let root = self.store.object_of(master, Prop::BaseMenu).or_else(|| match self.store.get(master, "Root") {
+            Some(Value::Object(Some(root))) => Some(root),
+            _ => None,
+        });
+        let Some(root) = root else { return };
         if !matches!(self.store.get(root, "ViewportOwner"), Some(Value::Object(Some(_)))) {
             self.store.set(root, "ViewportOwner", Value::Object(Some(viewport)));
         }
