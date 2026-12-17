@@ -58,7 +58,7 @@ fn apply_display(
     // reading them only in-world left the menu on the fallback list.
     if !video_modes_known() {
         let display = settings.display_number();
-        for monitor in monitors.iter().nth(display) {
+        if let Some(monitor) = monitors.iter().nth(display) {
             note_video_modes(monitor);
         }
     }

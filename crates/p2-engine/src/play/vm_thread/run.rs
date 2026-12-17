@@ -125,6 +125,7 @@ impl Simulation {
         self.recent_read = recent;
         frame.times.push(("vm read poses", started.elapsed()));
         self.vm.set_video_modes(p2_host::window::video_modes());
+        self.vm.attach_root_viewport();
         if let Some([x, y]) = job.cursor {
             self.vm.set_mouse_position(x, y);
         }

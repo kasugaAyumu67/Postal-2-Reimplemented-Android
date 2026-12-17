@@ -69,6 +69,19 @@ impl<L: LoaderRef> Vm<L> {
         self.host.client.viewport
     }
 
+    /// UWindow reads `Root.ViewportOwner.Actor` to find the player. The retail engine sets that on the root
+    /// window natively; the root here is made by script (`WindowConsole.CreateRootWindow`), so it is attached
+    /// once the viewport is known. Without it `GetPlayerOwner()` is none, and every
+    /// `GetPlayerOwner().ConsoleCommand(...)` in the menus is dropped: the video menu's resolution query
+    /// never ran.
+    pub fn attach_root_viewport(&mut self) {
+        let (Some(master), Some(viewport)) = (self.host.client.master, self.host.client.viewport) else { return };
+        let Some(Value::Object(Some(root))) = self.store.get(master, "Root") else { return };
+        if !matches!(self.store.get(root, "ViewportOwner"), Some(Value::Object(Some(_)))) {
+            self.store.set(root, "ViewportOwner", Value::Object(Some(viewport)));
+        }
+    }
+
     pub fn set_mouse_position(&mut self, x: f32, y: f32) {
         let Some(viewport) = self.host.client.viewport else { return };
         self.store.set(viewport, Prop::bWindowsMouseAvailable, Value::Bool(true));
