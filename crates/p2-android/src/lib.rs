@@ -52,11 +52,9 @@ impl Plugin for NoGpuPreprocessPlugin {
     }
 }
 
-/// Default window size, the port's 1600x900. The game's video menu changes it from here.
+/// The window is the screen: no fixed size. The real pixel size is read from the surface each frame.
 fn android_window() -> Window {
-    let mut window = window::primary_window();
-    window.resolution = (1600u32, 900u32).into();
-    window
+    window::primary_window()
 }
 
 fn force_no_gpu_preprocessing(mut support: ResMut<GpuPreprocessingSupport>) {

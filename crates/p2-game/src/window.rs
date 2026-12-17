@@ -9,7 +9,7 @@ use bevy_egui::EguiPrimaryContextPass;
 use p2_engine::map::Session;
 use p2_engine::play::{Play, PlaySystems};
 use p2_host::settings::{self, Settings};
-use p2_host::window::{Display, apply_window, note_video_modes, present_mode, video_modes_known};
+use p2_host::window::{Display, apply_window, note_video_modes, note_window_size, present_mode, video_modes_known};
 use p2_host::game_dir::known_game_dir;
 use p2_vm::Pointer;
 
@@ -62,6 +62,7 @@ fn apply_display(
             note_video_modes(monitor);
         }
     }
+    note_window_size(&**window);
     let Some(world) = play.world_mut() else { return };
     let (request, new) = world.take_display();
     if let Some(new) = new {

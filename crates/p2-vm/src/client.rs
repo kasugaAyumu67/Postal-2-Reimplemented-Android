@@ -32,6 +32,8 @@ pub(crate) struct Client {
     pub cinematics_ratio: Option<f32>,
     pub menu_exclusive: i32,
     pub video_modes: &'static [VideoMode],
+    /// The window's real size in pixels (the whole screen on Android). Reported as the current resolution.
+    pub window_size: Option<(u32, u32)>,
 }
 
 const CINEMATICS_RATIO: f32 = 1.66;
@@ -117,6 +119,10 @@ impl<L: LoaderRef> Vm<L> {
 
     pub fn set_video_modes(&mut self, modes: &'static [VideoMode]) {
         self.host.client.video_modes = modes;
+    }
+
+    pub fn set_window_size(&mut self, size: Option<(u32, u32)>) {
+        self.host.client.window_size = size;
     }
 
     /// The list of modes, then the current canvas size if the list lacks it: the video menu selects the

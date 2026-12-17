@@ -37,8 +37,12 @@ pub fn apply_window(window: &mut Window, request: &WindowRequest, monitor: Optio
             WindowMode::Fullscreen(selection, mode.map_or(VideoModeSelection::Current, |mode| VideoModeSelection::Specific(*mode)))
         }
     };
-    if let (false, Some([width, height])) = (request.fullscreen, request.size) {
-        window.resolution.set_physical_resolution(width, height);
+    // Android: the window is the whole screen and the OS owns its size, so a requested size cannot
+    // apply. Setting it anyway left Window.resolution out of step with the surface.
+    if !cfg!(target_os = "android") {
+        if let (false, Some([width, height])) = (request.fullscreen, request.size) {
+            window.resolution.set_physical_resolution(width, height);
+        }
     }
 }
 
@@ -69,6 +73,20 @@ pub fn note_video_modes(monitor: &Monitor) {
 /// Whether the platform has reported monitor modes yet (set once, and only when it reports some).
 pub fn video_modes_known() -> bool {
     VIDEO_MODES.get().is_some()
+}
+
+static WINDOW_SIZE: std::sync::Mutex<Option<(u32, u32)>> = std::sync::Mutex::new(None);
+
+/// Records the primary window's real pixel size. Called every frame, so it follows the surface.
+pub fn note_window_size(window: &Window) {
+    if let Ok(mut size) = WINDOW_SIZE.lock() {
+        *size = Some((window.physical_width(), window.physical_height()));
+    }
+}
+
+/// The window's real pixel size, once it has been reported.
+pub fn window_size() -> Option<(u32, u32)> {
+    WINDOW_SIZE.lock().ok().and_then(|size| *size)
 }
 
 /// Standard sizes offered when the platform reports no monitor modes (Android does not). The video

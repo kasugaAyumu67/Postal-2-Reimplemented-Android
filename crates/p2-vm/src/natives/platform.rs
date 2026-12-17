@@ -165,6 +165,11 @@ pub(super) fn platform_native<L: LoaderRef>(vm: &mut Vm<L>, native: Native, this
 
 /// Size of the game canvas, which is what the video menu compares the list against.
 fn current_size<L: LoaderRef>(vm: &Vm<L>) -> (i64, i64) {
+    // The canvas is in egui points (812x375 on a phone whose screen is 2772x1280 px), so the menus
+    // and the viewport must use the window's pixel size when the platform has reported one.
+    if let Some((width, height)) = vm.host.client.window_size {
+        return (i64::from(width), i64::from(height));
+    }
     let size = |property, default| match vm.media.canvas.object.and_then(|canvas| vm.store.get(canvas, property)) {
         Some(Value::Int(size)) if size > 0 => i64::from(size),
         _ => default,
